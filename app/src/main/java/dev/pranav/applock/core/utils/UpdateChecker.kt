@@ -9,6 +9,7 @@ import androidx.core.net.toUri
 import dev.pranav.applock.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -20,16 +21,46 @@ data class AppUpdateInfo(
     val releaseNotes: String
 )
 
+data class ReleaseLogEntry(
+    val version: String,
+    val notes: String
+)
+
 object UpdateChecker {
     private const val GITHUB_RELEASES_API =
         "https://api.github.com/repos/arnavvv-creator/GlassLock/releases/latest"
+    private const val GITHUB_RELEASES_LIST_API =
+        "https://api.github.com/repos/arnavvv-creator/GlassLock/releases?per_page=8"
+
+    val localChangelog = listOf(
+        ReleaseLogEntry(
+            version = "v1.0.3",
+            notes = "• iOS Liquid Glass UI (Dark Mode & Light Mode) with circular frosted keypad, ABC sub-labels, mesh backdrop & Apple green toggles\n• 5 Accent Colors + Pure AMOLED Black toggle\n• 30s wrong-PIN cooldown (anti-brute force)\n• Category filter chips (Finance, Social, Shopping)\n• Quick Re-Lock All button & Update Log in Settings\n• Battery optimizations across Accessibility, Usage Stats & Shizuku"
+        ),
+        ReleaseLogEntry(
+            version = "v2.5.4",
+            notes = "• Show only launchable user apps by default in Select Apps"
+        ),
+        ReleaseLogEntry(
+            version = "v2.5.3",
+            notes = "• Fixed Vault adaptive icon & Samsung compatibility (targetSdk 35 + V1/V2/V3 signing)"
+        ),
+        ReleaseLogEntry(
+            version = "v2.5.2",
+            notes = "• Automatic app relaunch after in-place update"
+        ),
+        ReleaseLogEntry(
+            version = "v2.5.1",
+            notes = "• Initial GlassLock release with Smoked Acrylic UI & in-app GitHub updater"
+        )
+    )
 
     suspend fun checkForUpdate(): AppUpdateInfo? = withContext(Dispatchers.IO) {
         try {
             val conn = (URL(GITHUB_RELEASES_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 5000
-                readTimeout = 5000
+                connectTimeout = 8000
+                readTimeout = 8000
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "GlassLock-Android")
             }
@@ -58,13 +89,43 @@ object UpdateChecker {
 
             if (apkUrl.isNullOrBlank()) return@withContext null
 
+            val rawBody = json.optString("body", "").trim()
+            val notes = if (rawBody.isNotBlank()) rawBody.take(1500) else "Bug fixes and improvements."
+
             AppUpdateInfo(
                 versionName = tagName,
                 apkDownloadUrl = apkUrl,
-                releaseNotes = json.optString("body", "").take(300)
+                releaseNotes = notes
             )
         } catch (_: Exception) {
             null
+        }
+    }
+
+    suspend fun fetchReleaseLogs(): List<ReleaseLogEntry> = withContext(Dispatchers.IO) {
+        try {
+            val conn = (URL(GITHUB_RELEASES_LIST_API).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "GlassLock-Android")
+            }
+
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return@withContext localChangelog
+
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val arr = JSONArray(body)
+            val entries = mutableListOf<ReleaseLogEntry>()
+            for (i in 0 until arr.length()) {
+                val item = arr.getJSONObject(i)
+                val tag = item.optString("tag_name", "").ifBlank { continue }
+                val notes = item.optString("body", "").trim().ifBlank { "Release $tag" }
+                entries.add(ReleaseLogEntry(version = tag, notes = notes))
+            }
+            if (entries.isEmpty()) localChangelog else entries
+        } catch (_: Exception) {
+            localChangelog
         }
     }
 

@@ -70,6 +70,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var lastShowSystemApps = appLockRepository.shouldShowSystemApps()
+
+    fun refreshAppsIfNeeded() {
+        val current = appLockRepository.shouldShowSystemApps()
+        if (current != lastShowSystemApps) {
+            lastShowSystemApps = current
+            loadAllApplications()
+        }
+    }
+
     private fun loadAllApplications() {
         viewModelScope.launch {
             _isLoading.value = true

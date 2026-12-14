@@ -31,6 +31,8 @@ import rikka.shizuku.Shizuku
 class AppLockAccessibilityService : AccessibilityService() {
     private val appLockRepository: AppLockRepository by lazy { applicationContext.appLockRepository() }
     private val keyboardPackages: List<String> by lazy { getKeyboardPackageNames() }
+    private val defaultLauncherPackage: String by lazy { getSystemDefaultLauncherPackageName() }
+    private val powerManager: android.os.PowerManager? by lazy { getSystemService() }
 
     private var lastForegroundPackage = ""
     private var isRecentsOpen: Boolean = false
@@ -95,10 +97,10 @@ class AppLockAccessibilityService : AccessibilityService() {
         try {
             serviceInfo = serviceInfo.apply {
                 eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                        AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
                         AccessibilityEvent.TYPE_WINDOWS_CHANGED
                 feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
                 packageNames = null
+                notificationTimeout = 100
                 flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             }
 
@@ -118,6 +120,10 @@ class AppLockAccessibilityService : AccessibilityService() {
     }
 
     private fun handleAccessibilityEvent(event: AccessibilityEvent) {
+        if (powerManager?.isInteractive == false) {
+            return
+        }
+
         if (appLockRepository.isAntiUninstallEnabled() &&
             event.packageName == DEVICE_ADMIN_SETTINGS_PACKAGE
         ) {
@@ -133,15 +139,7 @@ class AppLockAccessibilityService : AccessibilityService() {
             return
         }
 
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.text == packageManager.getApplicationInfo(
-                    event.packageName.toString(),
-                    0
-                ).loadLabel(packageManager)
-            ) {
-                Log.d(TAG, "Ignoring recents bug event: ${event.text}")
-                return
-            }
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             if (!isRecentsOpen && isRecentlyOpened(event)) {
                 isRecentsOpen = true
                 Log.d(TAG, "Recents opened")
@@ -184,13 +182,13 @@ class AppLockAccessibilityService : AccessibilityService() {
 
     @SuppressLint("InlinedApi")
     private fun isRecentlyOpened(event: AccessibilityEvent): Boolean {
-        return (event.packageName == getSystemDefaultLauncherPackageName() &&
+        return (event.packageName == defaultLauncherPackage &&
                 event.contentChangeTypes == AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED) && event.className == "" ||
                 (event.text.toString().lowercase().contains("recent apps"))
     }
 
     private fun isHomeScreen(event: AccessibilityEvent): Boolean {
-        return event.packageName == getSystemDefaultLauncherPackageName() &&
+        return event.packageName == defaultLauncherPackage &&
                 event.className == "com.android.launcher3.uioverrides.QuickstepLauncher" &&
                 event.text.toString().lowercase().contains("home screen")
     }
@@ -198,7 +196,7 @@ class AppLockAccessibilityService : AccessibilityService() {
     @SuppressLint("InlinedApi")
     private fun isHomeScreenTransition(event: AccessibilityEvent): Boolean {
         return event.contentChangeTypes == AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED &&
-                event.packageName == getSystemDefaultLauncherPackageName()
+                event.packageName == defaultLauncherPackage
     }
 
     private fun clearTemporarilyUnlockedAppIfNeeded(newPackage: String? = null) {

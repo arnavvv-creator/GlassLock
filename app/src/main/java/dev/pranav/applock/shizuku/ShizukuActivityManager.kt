@@ -62,10 +62,14 @@ class ShizukuActivityManager(
                     AppLockManager.clearTemporarilyUnlockedApp()
                     shouldLockAppsOnReturn = true
                     lastForegroundApp = ""
+                    handler.removeCallbacks(checkForegroundRunnable)
                 }
 
+                Intent.ACTION_SCREEN_ON,
                 Intent.ACTION_USER_PRESENT -> {
                     shouldLockAppsOnReturn = true
+                    handler.removeCallbacks(checkForegroundRunnable)
+                    handler.post(checkForegroundRunnable)
                 }
             }
         }
@@ -91,6 +95,7 @@ class ShizukuActivityManager(
         val homeFilter = IntentFilter().apply {
             addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
         }
 

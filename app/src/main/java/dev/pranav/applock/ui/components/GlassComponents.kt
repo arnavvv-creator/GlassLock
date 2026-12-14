@@ -31,15 +31,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.pranav.applock.ui.theme.GlassColors
+import dev.pranav.applock.ui.theme.GlassStyle
+import dev.pranav.applock.ui.theme.ThemeState
 
 /**
- * Smoked dark canvas matching the GlassLock matte-to-obsidian backdrop.
+ * iOS Liquid Glass backdrop: #09090B (Dark) or #F2F5FB (Light) with soft ambient mesh light orbs.
  */
 @Composable
 fun GlassScreenBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val isLight = GlassColors.isLight
+    val isAmoled = ThemeState.isAmoled && !isLight
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -47,46 +52,65 @@ fun GlassScreenBackdrop(
                 Brush.verticalGradient(
                     colors = listOf(GlassColors.CanvasTop, GlassColors.CanvasBottom)
                 )
-            ),
+            )
+            .drawBehind {
+                if (!isAmoled && ThemeState.currentStyle != GlassStyle.SMOKED_GLASS) {
+                    val topOrbColor = if (isLight) Color(0x4560A5FA) else Color(0x47334155)
+                    val bottomOrbColor = if (isLight) Color(0x38818CF8) else Color(0x384F46E5)
+
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(topOrbColor, Color.Transparent),
+                            center = Offset(size.width * 0.18f, size.height * 0.14f),
+                            radius = size.width * 0.72f
+                        ),
+                        radius = size.width * 0.72f,
+                        center = Offset(size.width * 0.18f, size.height * 0.14f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(bottomOrbColor, Color.Transparent),
+                            center = Offset(size.width * 0.86f, size.height * 0.82f),
+                            radius = size.width * 0.75f
+                        ),
+                        radius = size.width * 0.75f,
+                        center = Offset(size.width * 0.86f, size.height * 0.82f)
+                    )
+                }
+            },
         content = content
     )
 }
 
 /**
- * Smoked acrylic card with a subtle specular top-edge bevel and hairline border.
+ * iOS Liquid Glass card with frosted fill and diagonal specular highlight rim.
  */
 @Composable
 fun AcrylicCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(26.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val cardBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.08f),
-            Color.White.copy(alpha = 0.025f),
-            Color.White.copy(alpha = 0.045f)
-        )
-    )
-    val borderBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.22f),
-            Color.White.copy(alpha = 0.08f)
-        )
+    val isLight = GlassColors.isLight
+    val borderBrush = Brush.linearGradient(
+        colors = if (isLight) {
+            listOf(Color.White.copy(alpha = 0.95f), Color(0x1E0F172A))
+        } else {
+            listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f))
+        }
     )
 
     Column(
         modifier = modifier
             .clip(shape)
-            .background(GlassColors.SurfaceCard.copy(alpha = 0.85f))
-            .background(cardBrush)
+            .background(GlassColors.SurfaceCard)
             .border(BorderStroke(1.dp, borderBrush), shape),
         content = content
     )
 }
 
 /**
- * Bevelled smoked glass pill container for status chips, search bars, and floating CTAs.
+ * Bevelled iOS Liquid Glass pill container.
  */
 @Composable
 fun AcrylicPill(
@@ -94,18 +118,13 @@ fun AcrylicPill(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val pillBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.13f),
-            Color.White.copy(alpha = 0.04f),
-            Color.White.copy(alpha = 0.07f)
-        )
-    )
-    val borderBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.28f),
-            Color.White.copy(alpha = 0.10f)
-        )
+    val isLight = GlassColors.isLight
+    val borderBrush = Brush.linearGradient(
+        colors = if (isLight) {
+            listOf(Color.White.copy(alpha = 0.95f), Color(0x220F172A))
+        } else {
+            listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.08f))
+        }
     )
 
     val clickModifier = if (onClick != null) {
@@ -117,8 +136,7 @@ fun AcrylicPill(
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .background(Color(0xFF181B22).copy(alpha = 0.86f))
-            .background(pillBrush)
+            .background(if (isLight) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.10f))
             .border(BorderStroke(1.dp, borderBrush), CircleShape)
             .then(clickModifier),
         contentAlignment = Alignment.Center,
@@ -127,59 +145,73 @@ fun AcrylicPill(
 }
 
 /**
- * Magnific-inspired smoked acrylic squircle key with subtle upper-half curved reflection.
+ * iOS Circular Frosted Keypad button: rgba(255,255,255,0.08) in Dark or 0.72 White in Light,
+ * flashing smoothly on tap with diagonal specular rim.
  */
 @Composable
 fun AcrylicKeyButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 100.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(if (isPressed) 0.94f else 1f, label = "keyScale")
-    val shape = RoundedCornerShape(cornerRadius)
+    val isLight = GlassColors.isLight
+    val isSmoked = ThemeState.currentStyle == GlassStyle.SMOKED_GLASS
+    val keyShape = if (isSmoked) RoundedCornerShape(20.dp) else CircleShape
 
-    val borderBrush = Brush.verticalGradient(
-        colors = listOf(
-            if (isPressed) GlassColors.Platinum.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.26f),
-            Color.White.copy(alpha = 0.08f)
-        )
+    val borderBrush = Brush.linearGradient(
+        colors = if (isLight) {
+            listOf(
+                Color.White,
+                Color(0x220F172A)
+            )
+        } else {
+            listOf(
+                Color.White.copy(alpha = if (isPressed) 0.55f else 0.34f),
+                Color.White.copy(alpha = 0.06f)
+            )
+        }
     )
+
+    val baseBg = when {
+        isLight && isPressed -> Color.White.copy(alpha = 0.96f)
+        isLight -> Color.White.copy(alpha = 0.72f)
+        isSmoked && isPressed -> Color.White.copy(alpha = 0.16f)
+        isSmoked -> Color(0xFF171920)
+        isPressed -> Color.White.copy(alpha = 0.28f)
+        else -> Color.White.copy(alpha = 0.08f)
+    }
 
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        shape = shape,
+        shape = keyShape,
         color = Color.Transparent,
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(shape)
-            .background(
-                if (isPressed) {
-                    GlassColors.Platinum.copy(alpha = 0.14f)
-                } else {
-                    Color(0xFF171920)
-                }
-            )
+            .clip(keyShape)
+            .background(baseBg)
             .drawBehind {
-                // Subtle upper-half curved acrylic sheen
-                drawOval(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.13f),
-                            Color.White.copy(alpha = 0.01f)
-                        )
-                    ),
-                    topLeft = Offset(-size.width * 0.12f, -size.height * 0.42f),
-                    size = Size(size.width * 1.24f, size.height * 0.78f)
-                )
+                if (isSmoked) {
+                    drawOval(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.13f),
+                                Color.White.copy(alpha = 0.01f)
+                            )
+                        ),
+                        topLeft = Offset(-size.width * 0.12f, -size.height * 0.42f),
+                        size = Size(size.width * 1.24f, size.height * 0.78f)
+                    )
+                }
             }
-            .border(BorderStroke(1.dp, borderBrush), shape)
+            .border(BorderStroke(1.dp, borderBrush), keyShape)
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),

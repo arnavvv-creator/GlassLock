@@ -9,14 +9,19 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Lock
@@ -54,8 +59,10 @@ import dev.pranav.applock.core.utils.hasUsagePermission
 import dev.pranav.applock.core.utils.isAccessibilityServiceEnabled
 import dev.pranav.applock.core.utils.openAccessibilitySettings
 import dev.pranav.applock.data.repository.BackendImplementation
+import dev.pranav.applock.services.AppLockManager
 import dev.pranav.applock.ui.components.AcrylicCard
 import dev.pranav.applock.ui.components.AcrylicPill
+import dev.pranav.applock.ui.components.GlassScreenBackdrop
 import dev.pranav.applock.ui.theme.GlassColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,9 +133,17 @@ fun MainScreen(
 
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var lastUpdateCheckMs by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(Unit) {
-        availableUpdate = UpdateChecker.checkForUpdate()
+    androidx.lifecycle.compose.LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        mainViewModel.refreshAppsIfNeeded()
+        val now = System.currentTimeMillis()
+        if (availableUpdate == null && now - lastUpdateCheckMs > 15_000L) {
+            lastUpdateCheckMs = now
+            coroutineScope.launch {
+                availableUpdate = UpdateChecker.checkForUpdate()
+            }
+        }
     }
 
     availableUpdate?.let { update ->
@@ -136,10 +151,21 @@ fun MainScreen(
             onDismissRequest = { if (!isDownloadingUpdate) availableUpdate = null },
             title = { Text("New Build Live (v${update.versionName})") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
-                        text = "A new update for GlassLock is ready. Tap Download & Update to install it in-place without losing your locked apps or settings.",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "What's New:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = update.releaseNotes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = GlassColors.PrimaryText
                     )
                     if (isDownloadingUpdate) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -180,11 +206,12 @@ fun MainScreen(
         )
     }
 
+    GlassScreenBackdrop {
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = GlassColors.CanvasBottom,
+        containerColor = Color.Transparent,
         topBar = {
             MediumFlexibleTopAppBar(
                 title = {
@@ -212,14 +239,14 @@ fun MainScreen(
                                     .size(8.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (applockEnabled) GlassColors.PlatinumBright else GlassColors.MutedText.copy(alpha = 0.45f)
+                                        if (applockEnabled) MaterialTheme.colorScheme.primary else GlassColors.MutedText.copy(alpha = 0.45f)
                                     )
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = if (applockEnabled) "Active" else "Paused",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (applockEnabled) GlassColors.PlatinumBright else GlassColors.MutedText
+                                color = if (applockEnabled) GlassColors.PrimaryText else GlassColors.MutedTextColor
                             )
                         }
                     }
@@ -281,14 +308,14 @@ fun MainScreen(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = stringResource(R.string.main_screen_search_cd),
-                            tint = GlassColors.PlatinumBright,
+                            tint = GlassColors.PrimaryText,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "Add Protected Apps",
                             style = MaterialTheme.typography.labelLarge,
-                            color = GlassColors.PlatinumBright
+                            color = GlassColors.PrimaryText
                         )
                     }
                 }
@@ -373,12 +400,17 @@ fun MainScreen(
                         .weight(1f),
                     lockedApps = lockedApps,
                     activeBackendLabel = activeBackendLabel,
+                    onRelockAll = {
+                        AppLockManager.relockAllApps()
+                        Toast.makeText(context, "All protected apps re-locked", Toast.LENGTH_SHORT).show()
+                    },
                     onUnlockApp = { appInfo ->
                         mainViewModel.unlockApp(appInfo.packageName)
                     }
                 )
             }
         }
+    }
     }
 
     if (showAddAppsSheet) {
@@ -449,6 +481,7 @@ private fun ProtectedAppsDashboard(
     modifier: Modifier = Modifier,
     lockedApps: List<ApplicationInfo>,
     activeBackendLabel: String,
+    onRelockAll: () -> Unit,
     onUnlockApp: (ApplicationInfo) -> Unit
 ) {
     Column(modifier = modifier) {
@@ -467,12 +500,12 @@ private fun ProtectedAppsDashboard(
                         text = "${lockedApps.size} Locked",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = GlassColors.PlatinumBright
+                        color = GlassColors.PrimaryText
                     )
                     Text(
                         text = "Protected apps",
                         style = MaterialTheme.typography.bodySmall,
-                        color = GlassColors.MutedText
+                        color = GlassColors.MutedTextColor
                     )
                 }
             }
@@ -485,13 +518,42 @@ private fun ProtectedAppsDashboard(
                         text = activeBackendLabel,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = GlassColors.PlatinumBright
+                        color = GlassColors.PrimaryText
                     )
                     Text(
                         text = "Detection mode",
                         style = MaterialTheme.typography.bodySmall,
-                        color = GlassColors.MutedText
+                        color = GlassColors.MutedTextColor
                     )
+                }
+            }
+        }
+
+        if (lockedApps.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                AcrylicPill(onClick = onRelockAll) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = "Re-Lock All",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Re-Lock All",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GlassColors.PrimaryText
+                        )
+                    }
                 }
             }
         }
@@ -501,14 +563,28 @@ private fun ProtectedAppsDashboard(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = 88.dp, top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp)
             ) {
-                items(lockedApps, key = { it.packageName }) { appInfo ->
-                    ProtectedAppItem(
-                        appInfo = appInfo,
-                        onUnlock = { onUnlockApp(appInfo) }
-                    )
+                item {
+                    AcrylicCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(26.dp)
+                    ) {
+                        lockedApps.forEachIndexed { index, appInfo ->
+                            ProtectedAppItem(
+                                appInfo = appInfo,
+                                isGrouped = true,
+                                onUnlock = { onUnlockApp(appInfo) }
+                            )
+                            if (index < lockedApps.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = if (GlassColors.isLight) Color(0x1F0F172A) else Color.White.copy(alpha = 0.10f),
+                                    modifier = Modifier.padding(start = 68.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -558,24 +634,37 @@ private fun AddProtectedAppsSheetContent(
 ) {
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
+    var selectedCategory by remember { mutableStateOf("All") }
+    val categories = listOf("All", "Finance", "Social", "Shopping")
 
     val filteredApps by produceState(
         initialValue = unlockedApps,
         unlockedApps,
-        searchQuery
+        searchQuery,
+        selectedCategory
     ) {
-        value = if (searchQuery.isBlank()) {
-            unlockedApps
-        } else {
-            withContext(Dispatchers.Default) {
-                val lowerQuery = searchQuery.lowercase()
-                unlockedApps.filter { appInfo ->
-                    val label = AppIconCache.getLabel(context, appInfo).lowercase()
-                    label.contains(lowerQuery) || appInfo.packageName.contains(
-                        lowerQuery,
-                        ignoreCase = true
-                    )
+        value = withContext(Dispatchers.Default) {
+            val lowerQuery = searchQuery.lowercase()
+            unlockedApps.filter { appInfo ->
+                val label = AppIconCache.getLabel(context, appInfo).lowercase()
+                val pkg = appInfo.packageName.lowercase()
+                val matchesSearch = searchQuery.isBlank() ||
+                        label.contains(lowerQuery) ||
+                        pkg.contains(lowerQuery)
+                val matchesCategory = when (selectedCategory) {
+                    "Finance" -> listOf("bank", "pay", "upi", "wallet", "gpay", "phonepe", "paytm", "cred", "groww", "zerodha", "finance").any {
+                        label.contains(it) || pkg.contains(it)
+                    }
+                    "Social" -> (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && appInfo.category == ApplicationInfo.CATEGORY_SOCIAL) ||
+                            listOf("whatsapp", "instagram", "facebook", "snapchat", "telegram", "discord", "twitter", "reddit", "messenger", "threads").any {
+                                label.contains(it) || pkg.contains(it)
+                            }
+                    "Shopping" -> listOf("amazon", "flipkart", "myntra", "meesho", "ajio", "nykaa", "blinkit", "zepto", "swiggy", "zomato", "shop").any {
+                        label.contains(it) || pkg.contains(it)
+                    }
+                    else -> true
                 }
+                matchesSearch && matchesCategory
             }
         }
     }
@@ -643,6 +732,42 @@ private fun AddProtectedAppsSheetContent(
             content = {},
         )
 
+        // Category Filter Chips
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(categories) { category ->
+                val isSelected = selectedCategory == category
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                            else GlassColors.SurfaceCard
+                        )
+                        .border(
+                            BorderStroke(
+                                1.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary
+                                else GlassColors.CardBorderColor
+                            ),
+                            CircleShape
+                        )
+                        .clickable { selectedCategory = category }
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = category,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else GlassColors.MutedTextColor
+                    )
+                }
+            }
+        }
+
         // List
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -663,6 +788,7 @@ private fun AddProtectedAppsSheetContent(
 @Composable
 private fun ProtectedAppItem(
     appInfo: ApplicationInfo,
+    isGrouped: Boolean = false,
     onUnlock: () -> Unit
 ) {
     val context = LocalContext.current
@@ -677,12 +803,7 @@ private fun ProtectedAppItem(
         }
     }
 
-    AcrylicCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp),
-        shape = RoundedCornerShape(18.dp)
-    ) {
+    val rowContent: @Composable () -> Unit = {
         ListItem(
             headlineContent = {
                 if (appName != null) {
@@ -737,6 +858,19 @@ private fun ProtectedAppItem(
                 containerColor = Color.Transparent
             )
         )
+    }
+
+    if (isGrouped) {
+        rowContent()
+    } else {
+        AcrylicCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            rowContent()
+        }
     }
 }
 

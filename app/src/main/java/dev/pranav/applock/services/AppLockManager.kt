@@ -62,6 +62,41 @@ object AppLockManager {
     private var recentlyLeftTime: Long = 0L
     private const val GRACE_PERIOD_MS = 300L
 
+    // Wrong-PIN cooldown tracking
+    private const val MAX_FAILED_ATTEMPTS = 5
+    private const val LOCKOUT_DURATION_MS = 30_000L
+    @Volatile
+    private var failedAttempts = 0
+    @Volatile
+    private var lockoutUntilMs = 0L
+
+    fun recordFailedAttempt(): Int {
+        failedAttempts++
+        if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+            lockoutUntilMs = System.currentTimeMillis() + LOCKOUT_DURATION_MS
+            failedAttempts = 0
+        }
+        return remainingLockoutSeconds()
+    }
+
+    fun resetFailedAttempts() {
+        failedAttempts = 0
+        lockoutUntilMs = 0L
+    }
+
+    fun remainingLockoutSeconds(): Int {
+        val diff = lockoutUntilMs - System.currentTimeMillis()
+        if (diff <= 0L) return 0
+        return ((diff + 999L) / 1000L).toInt()
+    }
+
+    fun relockAllApps() {
+        clearTemporarilyUnlockedApp()
+        appUnlockTimes.clear()
+        recentlyLeftApp = ""
+        recentlyLeftTime = 0L
+    }
+
     fun setRecentlyLeftApp(packageName: String) {
         recentlyLeftApp = packageName
         recentlyLeftTime = System.currentTimeMillis()

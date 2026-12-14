@@ -44,6 +44,12 @@ class UsageLockService: Service() {
     private val usageStatsManager: UsageStatsManager by lazy { getSystemService()!! }
     private val notificationManager: NotificationManager by lazy { getSystemService()!! }
     private val biometricAuthStarted by lazy { AppLockAccessibilityService.BiometricState.AUTH_STARTED.toString() }
+    private val keyboardPackages: List<String> by lazy {
+        getSystemService<InputMethodManager>()
+            ?.enabledInputMethodList
+            ?.map { it.packageName }
+            ?: emptyList()
+    }
 
     private var timer: Timer? = null
     private var previousForegroundPackage = ""
@@ -60,8 +66,13 @@ class UsageLockService: Service() {
                 AppLockManager.clearTemporarilyUnlockedApp()
                 previousForegroundPackage = ""
                 pauseMonitoring = true
-            } else if (intent?.action == Intent.ACTION_USER_PRESENT) {
+                timer?.cancel()
+                timer = null
+            } else if (intent?.action == Intent.ACTION_USER_PRESENT || intent?.action == Intent.ACTION_SCREEN_ON) {
                 pauseMonitoring = false
+                if (isServiceRunning && timer == null) {
+                    startMonitoringTimer()
+                }
             }
         }
     }
@@ -80,6 +91,7 @@ class UsageLockService: Service() {
 
         val filter = android.content.IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
         }
         registerReceiver(screenStateReceiver, filter)
@@ -126,7 +138,7 @@ class UsageLockService: Service() {
         timer = Timer("AppLockUsageStatsMonitor", true)
         timer?.schedule(timerTask {
             safeMonitorForegroundApp()
-        }, 0, 250)
+        }, 0, 400)
     }
 
     private fun safeMonitorForegroundApp() {
@@ -169,11 +181,6 @@ class UsageLockService: Service() {
     }
 
     private fun isExclusionApp(packageName: String): Boolean {
-        val keyboardPackages = getSystemService<InputMethodManager>()
-            ?.enabledInputMethodList
-            ?.map { it.packageName }
-            ?: emptyList()
-
         return packageName == this.packageName ||
                 packageName in keyboardPackages ||
                 packageName in AppLockConstants.EXCLUDED_APPS

@@ -98,6 +98,15 @@ class AppLockRepository(private val context: Context) {
     fun isLoggingEnabled(): Boolean = preferencesRepository.isLoggingEnabled()
     fun setLoggingEnabled(enabled: Boolean) = preferencesRepository.setLoggingEnabled(enabled)
 
+    fun getThemeAccent(): String = preferencesRepository.getThemeAccent()
+    fun setThemeAccent(accent: String) = preferencesRepository.setThemeAccent(accent)
+
+    fun isAmoledMode(): Boolean = preferencesRepository.isAmoledMode()
+    fun setAmoledMode(enabled: Boolean) = preferencesRepository.setAmoledMode(enabled)
+
+    fun getUiStyle(): String = preferencesRepository.getUiStyle()
+    fun setUiStyle(style: String) = preferencesRepository.setUiStyle(style)
+
     fun setActiveBackend(backend: BackendImplementation) =
         backendServiceManager.setActiveBackend(backend)
 

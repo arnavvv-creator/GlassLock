@@ -6,6 +6,9 @@ import android.os.Build
 import android.util.Log
 import dev.pranav.applock.core.utils.LogUtils
 import dev.pranav.applock.data.repository.AppLockRepository
+import dev.pranav.applock.ui.theme.GlassAccent
+import dev.pranav.applock.ui.theme.GlassStyle
+import dev.pranav.applock.ui.theme.ThemeState
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import rikka.sui.Sui
 import kotlin.concurrent.thread
@@ -46,6 +49,9 @@ class AppLockApplication : Application() {
     private fun initializeComponents() {
         try {
             appLockRepository = AppLockRepository(this)
+            ThemeState.currentStyle = GlassStyle.fromKey(appLockRepository.getUiStyle())
+            ThemeState.currentAccent = GlassAccent.fromKey(appLockRepository.getThemeAccent())
+            ThemeState.isAmoled = appLockRepository.isAmoledMode()
             initializeSui()
             Log.d(TAG, "Application components initialized successfully")
         } catch (e: Exception) {

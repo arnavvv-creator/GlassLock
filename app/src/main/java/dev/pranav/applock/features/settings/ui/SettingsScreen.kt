@@ -13,10 +13,15 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -28,6 +33,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -37,10 +43,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.navigation.NavController
+import dev.pranav.applock.BuildConfig
 import dev.pranav.applock.R
 import dev.pranav.applock.core.broadcast.DeviceAdmin
 import dev.pranav.applock.core.navigation.Screen
+import dev.pranav.applock.core.utils.AppUpdateInfo
 import dev.pranav.applock.core.utils.LogUtils
+import dev.pranav.applock.core.utils.ReleaseLogEntry
+import dev.pranav.applock.core.utils.UpdateChecker
 import dev.pranav.applock.core.utils.hasUsagePermission
 import dev.pranav.applock.core.utils.isAccessibilityServiceEnabled
 import dev.pranav.applock.core.utils.openAccessibilitySettings
@@ -49,8 +59,12 @@ import dev.pranav.applock.data.repository.BackendImplementation
 import dev.pranav.applock.features.admin.AdminDisableActivity
 import dev.pranav.applock.services.ShizukuAppLockService
 import dev.pranav.applock.services.UsageLockService
-import dev.pranav.applock.ui.components.DonateButton
 import dev.pranav.applock.ui.icons.*
+import dev.pranav.applock.ui.theme.GlassAccent
+import dev.pranav.applock.ui.theme.GlassColors
+import dev.pranav.applock.ui.theme.GlassStyle
+import dev.pranav.applock.ui.theme.ThemeState
+import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuProvider
 import kotlin.math.abs
@@ -90,6 +104,16 @@ fun SettingsScreen(
     var antiUninstallEnabled by remember { mutableStateOf(appLockRepository.isAntiUninstallEnabled()) }
     var disableHapticFeedback by remember { mutableStateOf(appLockRepository.shouldDisableHaptics()) }
     var loggingEnabled by remember { mutableStateOf(appLockRepository.isLoggingEnabled()) }
+    var showSystemApps by remember { mutableStateOf(appLockRepository.shouldShowSystemApps()) }
+    var selectedStyle by remember { mutableStateOf(ThemeState.currentStyle) }
+    var selectedAccent by remember { mutableStateOf(ThemeState.currentAccent) }
+    var amoledMode by remember { mutableStateOf(ThemeState.isAmoled) }
+
+    val coroutineScope = rememberCoroutineScope()
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var showUpdateLogDialog by remember { mutableStateOf(false) }
+    var releaseLogs by remember { mutableStateOf(UpdateChecker.localChangelog) }
 
     var showPermissionDialog by remember { mutableStateOf(false) }
     var showDeviceAdminDialog by remember { mutableStateOf(false) }
@@ -101,6 +125,103 @@ fun SettingsScreen(
             BiometricManager.Authenticators.BIOMETRIC_WEAK or
                     BiometricManager.Authenticators.BIOMETRIC_STRONG
         ) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    if (showUpdateLogDialog) {
+        AlertDialog(
+            onDismissRequest = { showUpdateLogDialog = false },
+            title = { Text("Update Log") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    releaseLogs.forEach { entry ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = entry.version,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = entry.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = GlassColors.PrimaryText
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showUpdateLogDialog = false }) {
+                    Text("Close")
+                }
+            },
+            containerColor = GlassColors.SurfaceCard
+        )
+    }
+
+    availableUpdate?.let { update ->
+        AlertDialog(
+            onDismissRequest = { if (!isDownloadingUpdate) availableUpdate = null },
+            title = { Text("New Build Live (v${update.versionName})") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "What's New:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = update.releaseNotes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = GlassColors.PrimaryText
+                    )
+                    if (isDownloadingUpdate) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isDownloadingUpdate,
+                    onClick = {
+                        isDownloadingUpdate = true
+                        coroutineScope.launch {
+                            UpdateChecker.downloadAndInstallApk(
+                                context = context,
+                                apkUrl = update.apkDownloadUrl,
+                                onError = { msg ->
+                                    isDownloadingUpdate = false
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            )
+                            isDownloadingUpdate = false
+                            availableUpdate = null
+                        }
+                    }
+                ) {
+                    Text(if (isDownloadingUpdate) "Downloading..." else "Download & Update")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isDownloadingUpdate,
+                    onClick = { availableUpdate = null }
+                ) {
+                    Text("Later")
+                }
+            },
+            containerColor = GlassColors.SurfaceCard
+        )
     }
 
     if (showUnlockTimeDialog) {
@@ -178,12 +299,12 @@ fun SettingsScreen(
                 },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface
+                    containerColor = GlassColors.CanvasBottom,
+                    scrolledContainerColor = GlassColors.CanvasBottom
                 )
             )
         },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = GlassColors.CanvasBottom
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -209,6 +330,230 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
+                )
+            }
+
+            item {
+                Text(
+                    text = "APPEARANCE",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = GlassColors.MutedTextColor,
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp)
+                )
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = GlassColors.SurfaceCard),
+                    border = BorderStroke(0.5.dp, GlassColors.CardBorderColor),
+                    shape = RoundedCornerShape(26.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            GlassStyle.entries.forEach { style ->
+                                val isSelected = style == selectedStyle
+                                val previewBg = when (style) {
+                                    GlassStyle.IOS_LIGHT -> Color(0xFFF2F5FB)
+                                    GlassStyle.SMOKED_GLASS -> Color(0xFF0D0F13)
+                                    GlassStyle.IOS_DARK -> Color(0xFF09090B)
+                                }
+                                val previewCard = when (style) {
+                                    GlassStyle.IOS_LIGHT -> Color.White
+                                    GlassStyle.SMOKED_GLASS -> Color(0xFF171920)
+                                    GlassStyle.IOS_DARK -> Color(0x24FFFFFF)
+                                }
+                                val previewText = if (style.isLight) Color(0xFF0F172A) else Color.White
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .clickable {
+                                            selectedStyle = style
+                                            ThemeState.currentStyle = style
+                                            appLockRepository.setUiStyle(style.key)
+                                            if (style == GlassStyle.IOS_LIGHT) {
+                                                amoledMode = false
+                                                ThemeState.isAmoled = false
+                                                appLockRepository.setAmoledMode(false)
+                                            }
+                                        }
+                                        .padding(4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    // Mini iPhone preview tile
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(84.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(previewBg)
+                                            .border(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else GlassColors.CardBorderColor,
+                                                shape = RoundedCornerShape(16.dp)
+                                            )
+                                            .padding(10.dp)
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(0.65f)
+                                                    .height(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(previewText.copy(alpha = 0.85f))
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(26.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(previewCard)
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                repeat(3) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(12.dp)
+                                                            .clip(CircleShape)
+                                                            .background(previewCard)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text(
+                                        text = style.shortLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = GlassColors.PrimaryText
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+                                            )
+                                            .border(
+                                                width = 1.5.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else GlassColors.MutedTextColor.copy(alpha = 0.5f),
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = GlassColors.SurfaceCard),
+                    border = BorderStroke(0.5.dp, GlassColors.CardBorderColor),
+                    shape = RoundedCornerShape(26.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Theme Accent",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = selectedAccent.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GlassAccent.entries.forEach { accent ->
+                                val isSelected = accent == selectedAccent
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(accent.color)
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.border(3.dp, Color.White, CircleShape)
+                                            } else {
+                                                Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                            }
+                                        )
+                                        .clickable {
+                                            selectedAccent = accent
+                                            ThemeState.currentAccent = accent
+                                            appLockRepository.setThemeAccent(accent.key)
+                                        }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsGroup(
+                    items = listOf(
+                        ToggleSettingItem(
+                            icon = Icons.Default.DarkMode,
+                            title = "Pure AMOLED Black",
+                            subtitle = "Use true #000000 black background",
+                            checked = amoledMode,
+                            enabled = true,
+                            onCheckedChange = { enabled ->
+                                amoledMode = enabled
+                                ThemeState.isAmoled = enabled
+                                appLockRepository.setAmoledMode(enabled)
+                            }
+                        ),
+                        ToggleSettingItem(
+                            icon = Icons.Default.Apps,
+                            title = "Show System Apps",
+                            subtitle = "Include system packages in Select Apps",
+                            checked = showSystemApps,
+                            enabled = true,
+                            onCheckedChange = { enabled ->
+                                showSystemApps = enabled
+                                appLockRepository.setShowSystemApps(enabled)
+                            }
+                        )
+                    )
                 )
             }
 
@@ -342,6 +687,36 @@ fun SettingsScreen(
             item {
                 SettingsGroup(
                     items = listOf(
+                        ActionSettingItem(
+                            icon = Icons.Default.SystemUpdate,
+                            title = "Check for Updates",
+                            subtitle = "Current: v${BuildConfig.VERSION_NAME}",
+                            onClick = {
+                                coroutineScope.launch {
+                                    val update = UpdateChecker.checkForUpdate()
+                                    if (update != null) {
+                                        availableUpdate = update
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            "You're on the latest version (v${BuildConfig.VERSION_NAME})",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        ),
+                        ActionSettingItem(
+                            icon = Icons.Default.History,
+                            title = "Update Log",
+                            subtitle = "View recent changes and releases",
+                            onClick = {
+                                showUpdateLogDialog = true
+                                coroutineScope.launch {
+                                    releaseLogs = UpdateChecker.fetchReleaseLogs()
+                                }
+                            }
+                        ),
                         ActionSettingItem(
                             icon = Icons.Outlined.Security,
                             title = stringResource(R.string.settings_Screen_export_audit),
@@ -533,7 +908,7 @@ fun SettingsCard(
                 .fillMaxWidth()
                 .padding(vertical = 1.dp),
             colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF14161B)
+                containerColor = GlassColors.SurfaceCard
             ),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
             shape = shape

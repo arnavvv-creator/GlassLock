@@ -17,7 +17,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -28,16 +30,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,9 +59,14 @@ import dev.pranav.applock.data.repository.AppLockRepository
 import dev.pranav.applock.data.repository.PreferencesRepository
 import dev.pranav.applock.services.AppLockManager
 import dev.pranav.applock.ui.components.AcrylicKeyButton
+import dev.pranav.applock.ui.components.AcrylicPill
+import dev.pranav.applock.ui.components.GlassScreenBackdrop
 import dev.pranav.applock.ui.icons.Backspace
 import dev.pranav.applock.ui.icons.Fingerprint
 import dev.pranav.applock.ui.theme.AppLockTheme
+import dev.pranav.applock.ui.theme.GlassColors
+import dev.pranav.applock.ui.theme.GlassStyle
+import dev.pranav.applock.ui.theme.ThemeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executor
@@ -374,10 +385,11 @@ fun PinPasswordOverlayScreen(
     val configuration = LocalConfiguration.current
     val screenHeightDp = configuration.screenHeightDp.dp
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surfaceContainer
-    ) {
+    GlassScreenBackdrop(modifier = modifier) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.Transparent
+        ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (showCloseButton) {
                 IconButton(
@@ -397,7 +409,15 @@ fun PinPasswordOverlayScreen(
 
             val passwordState = remember { mutableStateOf("") }
             var showError by remember { mutableStateOf(false) }
+            var lockoutSeconds by remember { mutableIntStateOf(AppLockManager.remainingLockoutSeconds()) }
             val minLength = 4
+
+            LaunchedEffect(lockoutSeconds) {
+                if (lockoutSeconds > 0) {
+                    kotlinx.coroutines.delay(1000L)
+                    lockoutSeconds = AppLockManager.remainingLockoutSeconds()
+                }
+            }
 
             if (isLandscape) {
                 Row(
@@ -468,7 +488,10 @@ fun PinPasswordOverlayScreen(
                                     onPinAttempt?.invoke(passwordState.value)
                                 }
                             },
-                            onPinIncorrect = { showError = true }
+                            onPinIncorrect = {
+                                showError = true
+                                lockoutSeconds = AppLockManager.remainingLockoutSeconds()
+                            }
                         )
                     }
                 }
@@ -480,38 +503,53 @@ fun PinPasswordOverlayScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
-                    // Dynamic spacer for small screens
-                    val topSpacerHeight = if (screenHeightDp < 600.dp) 12.dp else 48.dp
+                    val topSpacerHeight = if (screenHeightDp < 600.dp) 12.dp else 44.dp
                     Spacer(modifier = Modifier.height(topSpacerHeight))
 
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(GlassColors.SurfaceCard)
+                            .border(1.dp, GlassColors.CardBorderColor, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = GlassColors.PrimaryText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
                     Text(
-                        text = if (!fromMainActivity && !lockedAppName.isNullOrEmpty())
-                            "Continue to $lockedAppName"
-                        else
-                            stringResource(R.string.enter_password_to_continue),
+                        text = when {
+                            !fromMainActivity && !lockedAppName.isNullOrEmpty() -> lockedAppName
+                            else -> "Enter Passcode"
+                        },
                         style = if (!fromMainActivity && !lockedAppName.isNullOrEmpty())
                             MaterialTheme.typography.titleLargeEmphasized
                         else
                             MaterialTheme.typography.headlineMediumEmphasized,
+                        color = GlassColors.PrimaryText,
                         textAlign = TextAlign.Center
                     )
 
-//                    if (!fromMainActivity && !triggeringPackageName.isNullOrEmpty()) {
-//                        Text(
-//                            text = triggeringPackageName,
-//                            style = MaterialTheme.typography.labelSmall,
-//                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-//                            textAlign = TextAlign.Center
-//                        )
-//                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     PasswordIndicators(
                         passwordLength = passwordState.value.length,
+                        isError = showError
                     )
 
-                    if (showError) {
+                    if (lockoutSeconds > 0) {
+                        Text(
+                            text = "Too many wrong attempts. Try again in ${lockoutSeconds}s",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    } else if (showError) {
                         Text(
                             text = stringResource(R.string.incorrect_pin_try_again),
                             color = MaterialTheme.colorScheme.error,
@@ -537,10 +575,14 @@ fun PinPasswordOverlayScreen(
                                 onPinAttempt?.invoke(passwordState.value)
                             }
                         },
-                        onPinIncorrect = { showError = true }
+                        onPinIncorrect = {
+                            showError = true
+                            lockoutSeconds = AppLockManager.remainingLockoutSeconds()
+                        }
                     )
                 }
             }
+        }
         }
     }
 }
@@ -548,8 +590,46 @@ fun PinPasswordOverlayScreen(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalAnimationApi::class)
 @Composable
 fun PasswordIndicators(
-    passwordLength: Int
+    passwordLength: Int,
+    isError: Boolean = false
 ) {
+    val shakeOffset = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(isError) {
+        if (isError) {
+            listOf(-14f, 14f, -10f, 10f, -6f, 0f).forEach { target ->
+                shakeOffset.animateTo(target, tween(45))
+            }
+        }
+    }
+    Row(
+        modifier = Modifier
+            .padding(vertical = 8.dp)
+            .graphicsLayer { translationX = shakeOffset.value },
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val dotCount = maxOf(6, passwordLength)
+        val dotColor = GlassColors.PrimaryText
+        repeat(dotCount) { index ->
+            val filled = index < passwordLength
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(if (filled) dotColor else Color.Transparent)
+                    .border(
+                        width = 1.2.dp,
+                        color = if (filled) dotColor else dotColor.copy(alpha = 0.38f),
+                        shape = CircleShape
+                    )
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun UnusedLegacyPlaceholder() {
     val windowInfo = LocalWindowInfo.current
     val configuration = LocalConfiguration.current
 
@@ -733,48 +813,29 @@ fun KeypadSection(
     val availableHeight = screenHeightDp - estimatedTopContentHeight
 
     val buttonSize =
-        remember(
-            screenWidthDp,
-            screenHeightDp,
-            isLandscape,
-            buttonSpacing,
-            horizontalPadding,
-            showBiometricButton
-        ) {
-            if (isLandscape) {
+        remember(isLandscape, screenWidthDp, screenHeightDp, showBiometricButton) {
+            if (!isLandscape) {
+                76.dp.coerceAtMost((screenWidthDp - 104.dp) / 3f)
+            } else {
                 val availableLandscapeHeight = screenHeightDp * 0.8f
                 val totalVerticalSpacing = buttonSpacing * 3
                 val heightBasedSize = (availableLandscapeHeight - totalVerticalSpacing) / 4f
-
                 val availableWidth = (screenWidthDp * 0.45f)
                 val totalHorizontalSpacing = buttonSpacing * 2
                 val widthBasedSize = (availableWidth - totalHorizontalSpacing) / 3f
-
                 minOf(heightBasedSize, widthBasedSize)
-            } else {
-                val availableWidth = screenWidthDp - (horizontalPadding * 2)
-                val totalHorizontalSpacing = buttonSpacing * 2
-                val widthBasedSize = (availableWidth - totalHorizontalSpacing) / 3.5f
-
-                // Height constraint for portrait
-                val totalVerticalSpacing = buttonSpacing * 3
-                // If biometric button is shown, it takes extra space, but it's floating or above?
-                // In the current layout, it's inside the column at the top.
-                val biometricAllowance = if (showBiometricButton) 60.dp else 0.dp
-                val heightBasedSize =
-                    (availableHeight - totalVerticalSpacing - biometricAllowance) / 4f
-
-                minOf(widthBasedSize, heightBasedSize)
             }
         }
 
     val onDigitKeyClick = remember(passwordState, minLength, onPasswordChange) {
         { key: String ->
-            addDigitToPassword(
-                passwordState,
-                key,
-                onPasswordChange
-            )
+            if (AppLockManager.remainingLockoutSeconds() == 0) {
+                addDigitToPassword(
+                    passwordState,
+                    key,
+                    onPasswordChange
+                )
+            }
         }
     }
 
@@ -820,25 +881,10 @@ fun KeypadSection(
                 .padding(bottom = 8.dp)
         }
     ) {
-        if (showBiometricButton) {
-            FilledTonalIconButton(
-                onClick = onBiometricAuth,
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(40),
-            ) {
-                Icon(
-                    imageVector = Fingerprint,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(10.dp),
-                    contentDescription = stringResource(R.string.biometric_authentication_cd),
-                    tint = MaterialTheme.colorScheme.surfaceTint
-                )
-            }
-        }
         KeypadRow(
             disableHaptics = disableHaptics,
             keys = listOf("1", "2", "3"),
+            subLabels = listOf("", "ABC", "DEF"),
             onKeyClick = onDigitKeyClick,
             buttonSize = buttonSize,
             buttonSpacing = buttonSpacing
@@ -846,6 +892,7 @@ fun KeypadSection(
         KeypadRow(
             disableHaptics = disableHaptics,
             keys = listOf("4", "5", "6"),
+            subLabels = listOf("GHI", "JKL", "MNO"),
             onKeyClick = onDigitKeyClick,
             buttonSize = buttonSize,
             buttonSpacing = buttonSpacing
@@ -853,18 +900,81 @@ fun KeypadSection(
         KeypadRow(
             disableHaptics = disableHaptics,
             keys = listOf("7", "8", "9"),
+            subLabels = listOf("PQRS", "TUV", "WXYZ"),
             onKeyClick = onDigitKeyClick,
             buttonSize = buttonSize,
             buttonSpacing = buttonSpacing
         )
-        KeypadRow(
-            disableHaptics = disableHaptics,
-            keys = listOf("backspace", "0", "proceed"),
-            icons = listOf(Backspace, null, Icons.AutoMirrored.Rounded.KeyboardArrowRight),
-            onKeyClick = onSpecialKeyClick,
-            buttonSize = buttonSize,
-            buttonSpacing = buttonSpacing
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showBiometricButton) {
+                AcrylicKeyButton(
+                    onClick = {
+                        if (!disableHaptics) vibrate(context, 60)
+                        onBiometricAuth()
+                    },
+                    modifier = Modifier.size(buttonSize)
+                ) {
+                    Icon(
+                        imageVector = Fingerprint,
+                        contentDescription = stringResource(R.string.biometric_authentication_cd),
+                        modifier = Modifier.size(buttonSize * 0.38f),
+                        tint = GlassColors.PrimaryText
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.size(buttonSize))
+            }
+
+            AcrylicKeyButton(
+                onClick = {
+                    if (!disableHaptics) vibrate(context, 60)
+                    onSpecialKeyClick("0")
+                },
+                modifier = Modifier.size(buttonSize)
+            ) {
+                Text(
+                    text = "0",
+                    color = GlassColors.PrimaryText,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Light
+                )
+            }
+
+            AcrylicKeyButton(
+                onClick = {
+                    if (!disableHaptics) vibrate(context, 60)
+                    onSpecialKeyClick("backspace")
+                },
+                modifier = Modifier.size(buttonSize)
+            ) {
+                Text(
+                    text = "Delete",
+                    color = GlassColors.PrimaryText.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Normal
+                )
+            }
+        }
+
+        if (passwordState.value.length >= minLength) {
+            AcrylicPill(
+                onClick = {
+                    if (!disableHaptics) vibrate(context, 60)
+                    onSpecialKeyClick("proceed")
+                },
+                modifier = Modifier.padding(top = 4.dp)
+            ) {
+                Text(
+                    text = "Unlock",
+                    color = GlassColors.PrimaryText,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+                )
+            }
+        }
     }
 }
 
@@ -891,7 +1001,11 @@ private fun handleKeypadSpecialButtonLogic(
     val appLockRepository = context.appLockRepository()
 
     when (key) {
-        "0" -> addDigitToPassword(passwordState, key, onPasswordChange)
+        "0" -> {
+            if (AppLockManager.remainingLockoutSeconds() == 0) {
+                addDigitToPassword(passwordState, key, onPasswordChange)
+            }
+        }
         "backspace" -> {
             if (passwordState.value.isNotEmpty()) {
                 passwordState.value = passwordState.value.dropLast(1)
@@ -900,6 +1014,10 @@ private fun handleKeypadSpecialButtonLogic(
         }
 
         "proceed" -> {
+            if (AppLockManager.remainingLockoutSeconds() > 0) {
+                onPinIncorrect()
+                return
+            }
             if (passwordState.value.length < minLength) {
                 if (!appLockRepository.shouldDisableHaptics()) {
                     vibrate(context, 100)
@@ -910,9 +1028,11 @@ private fun handleKeypadSpecialButtonLogic(
             if (passwordState.value.length >= minLength) {
                 if (fromMainActivity) {
                     if (appLockRepository.validatePassword(passwordState.value)) {
+                        AppLockManager.resetFailedAttempts()
                         onAuthSuccess()
                     } else {
                         passwordState.value = ""
+                        AppLockManager.recordFailedAttempt()
                         if (!appLockRepository.shouldDisableHaptics()) {
                             vibrate(context, 100)
                         }
@@ -921,11 +1041,15 @@ private fun handleKeypadSpecialButtonLogic(
                 } else {
                     onPinAttempt?.let { attempt ->
                         val pinWasCorrectAndProcessed = attempt(passwordState.value)
-                        if (!pinWasCorrectAndProcessed) {
+                        if (pinWasCorrectAndProcessed) {
+                            AppLockManager.resetFailedAttempts()
+                        } else {
                             passwordState.value = ""
+                            AppLockManager.recordFailedAttempt()
                             if (!appLockRepository.shouldDisableHaptics()) {
                                 vibrate(context, 100)
                             }
+                            onPinIncorrect()
                         }
                     } ?: run {
                         Log.e(
@@ -946,6 +1070,7 @@ fun KeypadRow(
     disableHaptics: Boolean = false,
     keys: List<String>,
     icons: List<ImageVector?> = emptyList(),
+    subLabels: List<String> = emptyList(),
     onKeyClick: (String) -> Unit,
     buttonSize: Dp,
     buttonSpacing: Dp
@@ -960,32 +1085,33 @@ fun KeypadRow(
         keys.forEachIndexed { index, key ->
             AcrylicKeyButton(
                 onClick = {
-                    if (!disableHaptics) vibrate(context, 100)
+                    if (!disableHaptics) vibrate(context, 60)
                     onKeyClick(key)
                 },
-                modifier = Modifier.size(buttonSize),
-                cornerRadius = 20.dp
+                modifier = Modifier.size(buttonSize)
             ) {
-                val isSpecial = icons.isNotEmpty() && index < icons.size && icons[index] != null
-                val contentColor = if (isSpecial) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
-
-                if (isSpecial) {
-                    Icon(
-                        imageVector = icons[index]!!,
-                        contentDescription = key,
-                        modifier = Modifier.size(buttonSize * 0.40f),
-                        tint = contentColor
-                    )
-                } else {
+                val isIos = ThemeState.currentStyle != GlassStyle.SMOKED_GLASS
+                val sub = if (isIos) subLabels.getOrNull(index).orEmpty() else ""
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
                     Text(
                         text = key,
-                        color = contentColor,
-                        style = MaterialTheme.typography.headlineLargeEmphasized
+                        color = GlassColors.PrimaryText,
+                        fontSize = if (isIos) 30.sp else 24.sp,
+                        fontWeight = if (isIos) FontWeight.Light else FontWeight.Medium,
+                        lineHeight = 32.sp
                     )
+                    if (sub.isNotEmpty()) {
+                        Text(
+                            text = sub,
+                            color = GlassColors.MutedTextColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 1.4.sp
+                        )
+                    }
                 }
             }
         }

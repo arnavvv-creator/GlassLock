@@ -170,6 +170,30 @@ class PreferencesRepository(context: Context) {
         settingsPrefs.edit { putBoolean(KEY_LOGGING_ENABLED, enabled) }
     }
 
+    fun getThemeAccent(): String {
+        return settingsPrefs.getString(KEY_THEME_ACCENT, ACCENT_PLATINUM) ?: ACCENT_PLATINUM
+    }
+
+    fun setThemeAccent(accent: String) {
+        settingsPrefs.edit(commit = true) { putString(KEY_THEME_ACCENT, accent) }
+    }
+
+    fun isAmoledMode(): Boolean {
+        return settingsPrefs.getBoolean(KEY_AMOLED_MODE, false)
+    }
+
+    fun setAmoledMode(enabled: Boolean) {
+        settingsPrefs.edit(commit = true) { putBoolean(KEY_AMOLED_MODE, enabled) }
+    }
+
+    fun getUiStyle(): String {
+        return settingsPrefs.getString(KEY_UI_STYLE, STYLE_IOS_DARK) ?: STYLE_IOS_DARK
+    }
+
+    fun setUiStyle(style: String) {
+        settingsPrefs.edit(commit = true) { putString(KEY_UI_STYLE, style) }
+    }
+
     companion object {
         private const val PREFS_NAME_APP_LOCK = "app_lock_prefs"
         private const val PREFS_NAME_SETTINGS = "app_lock_settings"
@@ -190,6 +214,9 @@ class PreferencesRepository(context: Context) {
         private const val KEY_AUTO_UNLOCK = "auto_unlock"
         private const val KEY_SHOW_SYSTEM_APPS = "show_system_apps"
         private const val KEY_LOCK_TYPE = "lock_type"
+        private const val KEY_THEME_ACCENT = "theme_accent"
+        private const val KEY_AMOLED_MODE = "amoled_mode"
+        private const val KEY_UI_STYLE = "ui_style"
 
         private const val DEFAULT_PROTECT_ENABLED = true
         private const val DEFAULT_UNLOCK_DURATION = 0
@@ -197,5 +224,15 @@ class PreferencesRepository(context: Context) {
         const val LOCK_TYPE_PIN = "pin"
         const val LOCK_TYPE_PATTERN = "pattern"
         const val LOCK_TYPE_PASSWORD = "password"
+
+        const val ACCENT_PLATINUM = "platinum"
+        const val ACCENT_ICE_BLUE = "ice_blue"
+        const val ACCENT_VIOLET = "violet"
+        const val ACCENT_AMBER = "amber"
+        const val ACCENT_CRIMSON = "crimson"
+
+        const val STYLE_SMOKED_GLASS = "smoked_glass"
+        const val STYLE_IOS_DARK = "ios_dark"
+        const val STYLE_IOS_LIGHT = "ios_light"
     }
 }
