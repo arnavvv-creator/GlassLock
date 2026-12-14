@@ -34,6 +34,10 @@ object UpdateChecker {
 
     val localChangelog = listOf(
         ReleaseLogEntry(
+            version = "v1.0.4",
+            notes = "• Fixed passcode dots to match your actual PIN length (4 dots for a 4-digit PIN, 7 dots for a 7-digit PIN, etc.)\n• Disabled HTTP caching for faster New Build Live update checks"
+        ),
+        ReleaseLogEntry(
             version = "v1.0.3",
             notes = "• iOS Liquid Glass UI (Dark Mode & Light Mode) with circular frosted keypad, ABC sub-labels, mesh backdrop & Apple green toggles\n• 5 Accent Colors + Pure AMOLED Black toggle\n• 30s wrong-PIN cooldown (anti-brute force)\n• Category filter chips (Finance, Social, Shopping)\n• Quick Re-Lock All button & Update Log in Settings\n• Battery optimizations across Accessibility, Usage Stats & Shizuku"
         ),

@@ -411,6 +411,9 @@ fun PinPasswordOverlayScreen(
             var showError by remember { mutableStateOf(false) }
             var lockoutSeconds by remember { mutableIntStateOf(AppLockManager.remainingLockoutSeconds()) }
             val minLength = 4
+            val savedPinLength = remember {
+                appLockRepository.getPassword()?.length?.coerceAtLeast(minLength) ?: minLength
+            }
 
             LaunchedEffect(lockoutSeconds) {
                 if (lockoutSeconds > 0) {
@@ -457,6 +460,8 @@ fun PinPasswordOverlayScreen(
 
                         PasswordIndicators(
                             passwordLength = passwordState.value.length,
+                            targetLength = savedPinLength,
+                            isError = showError
                         )
 
                         if (showError) {
@@ -539,6 +544,7 @@ fun PinPasswordOverlayScreen(
 
                     PasswordIndicators(
                         passwordLength = passwordState.value.length,
+                        targetLength = savedPinLength,
                         isError = showError
                     )
 
@@ -591,6 +597,7 @@ fun PinPasswordOverlayScreen(
 @Composable
 fun PasswordIndicators(
     passwordLength: Int,
+    targetLength: Int = 4,
     isError: Boolean = false
 ) {
     val shakeOffset = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -608,7 +615,7 @@ fun PasswordIndicators(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val dotCount = maxOf(6, passwordLength)
+        val dotCount = maxOf(targetLength, passwordLength)
         val dotColor = GlassColors.PrimaryText
         repeat(dotCount) { index ->
             val filled = index < passwordLength
