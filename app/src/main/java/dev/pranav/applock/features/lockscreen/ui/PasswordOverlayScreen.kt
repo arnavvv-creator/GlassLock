@@ -481,6 +481,7 @@ fun PinPasswordOverlayScreen(
                         KeypadSection(
                             passwordState = passwordState,
                             minLength = minLength,
+                            maxLength = savedPinLength,
                             showBiometricButton = showBiometricButton,
                             fromMainActivity = fromMainActivity,
                             onBiometricAuth = onBiometricAuth,
@@ -488,10 +489,6 @@ fun PinPasswordOverlayScreen(
                             onPinAttempt = onPinAttempt,
                             onPasswordChange = {
                                 showError = false
-
-                                if (appLockRepository.isAutoUnlockEnabled()) {
-                                    onPinAttempt?.invoke(passwordState.value)
-                                }
                             },
                             onPinIncorrect = {
                                 showError = true
@@ -569,6 +566,7 @@ fun PinPasswordOverlayScreen(
                     KeypadSection(
                         passwordState = passwordState,
                         minLength = minLength,
+                        maxLength = savedPinLength,
                         showBiometricButton = showBiometricButton,
                         fromMainActivity = fromMainActivity,
                         onBiometricAuth = onBiometricAuth,
@@ -576,10 +574,6 @@ fun PinPasswordOverlayScreen(
                         onPinAttempt = onPinAttempt,
                         onPasswordChange = {
                             showError = false
-
-                            if (appLockRepository.isAutoUnlockEnabled()) {
-                                onPinAttempt?.invoke(passwordState.value)
-                            }
                         },
                         onPinIncorrect = {
                             showError = true
@@ -639,6 +633,7 @@ fun PasswordIndicators(
 fun KeypadSection(
     passwordState: MutableState<String>,
     minLength: Int,
+    maxLength: Int? = null,
     showBiometricButton: Boolean,
     fromMainActivity: Boolean = false,
     onBiometricAuth: () -> Unit,
@@ -695,23 +690,12 @@ fun KeypadSection(
             }
         }
 
-    val onDigitKeyClick = remember(passwordState, minLength, onPasswordChange) {
-        { key: String ->
-            if (AppLockManager.remainingLockoutSeconds() == 0) {
-                addDigitToPassword(
-                    passwordState,
-                    key,
-                    onPasswordChange
-                )
-            }
-        }
-    }
-
     val disableHaptics = context.appLockRepository().shouldDisableHaptics()
 
     val onSpecialKeyClick = remember(
         passwordState,
         minLength,
+        maxLength,
         fromMainActivity,
         onAuthSuccess,
         onPinAttempt,
@@ -724,6 +708,7 @@ fun KeypadSection(
                 key = key,
                 passwordState = passwordState,
                 minLength = minLength,
+                maxLength = maxLength,
                 fromMainActivity = fromMainActivity,
                 onAuthSuccess = onAuthSuccess,
                 onPinAttempt = onPinAttempt,
@@ -731,6 +716,22 @@ fun KeypadSection(
                 onPasswordChange = onPasswordChange,
                 onPinIncorrect = onPinIncorrect
             )
+        }
+    }
+
+    val onDigitKeyClick = remember(passwordState, minLength, maxLength, onPasswordChange, onSpecialKeyClick) {
+        { key: String ->
+            if (AppLockManager.remainingLockoutSeconds() == 0) {
+                val reachedMax = addDigitToPassword(
+                    passwordState,
+                    key,
+                    maxLength,
+                    onPasswordChange
+                )
+                if (reachedMax) {
+                    onSpecialKeyClick("proceed")
+                }
+            }
         }
     }
 
@@ -849,16 +850,22 @@ fun KeypadSection(
 private fun addDigitToPassword(
     passwordState: MutableState<String>,
     digit: String,
+    maxLength: Int?,
     onPasswordChange: () -> Unit
-) {
+): Boolean {
+    if (maxLength != null && passwordState.value.length >= maxLength) {
+        return false
+    }
     passwordState.value += digit
     onPasswordChange()
+    return maxLength != null && passwordState.value.length >= maxLength
 }
 
 private fun handleKeypadSpecialButtonLogic(
     key: String,
     passwordState: MutableState<String>,
     minLength: Int,
+    maxLength: Int?,
     fromMainActivity: Boolean,
     onAuthSuccess: () -> Unit,
     onPinAttempt: ((pin: String) -> Boolean)?,
@@ -871,7 +878,21 @@ private fun handleKeypadSpecialButtonLogic(
     when (key) {
         "0" -> {
             if (AppLockManager.remainingLockoutSeconds() == 0) {
-                addDigitToPassword(passwordState, key, onPasswordChange)
+                val reachedMax = addDigitToPassword(passwordState, key, maxLength, onPasswordChange)
+                if (reachedMax) {
+                    handleKeypadSpecialButtonLogic(
+                        key = "proceed",
+                        passwordState = passwordState,
+                        minLength = minLength,
+                        maxLength = maxLength,
+                        fromMainActivity = fromMainActivity,
+                        onAuthSuccess = onAuthSuccess,
+                        onPinAttempt = onPinAttempt,
+                        context = context,
+                        onPasswordChange = onPasswordChange,
+                        onPinIncorrect = onPinIncorrect
+                    )
+                }
             }
         }
         "backspace" -> {
