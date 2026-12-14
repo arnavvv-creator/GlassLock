@@ -411,9 +411,7 @@ fun PinPasswordOverlayScreen(
             var showError by remember { mutableStateOf(false) }
             var lockoutSeconds by remember { mutableIntStateOf(AppLockManager.remainingLockoutSeconds()) }
             val minLength = 4
-            val savedPinLength = remember {
-                appLockRepository.getPassword()?.length?.coerceAtLeast(minLength) ?: minLength
-            }
+            val savedPinLength = remember { appLockRepository.getSavedPinLength() }
 
             LaunchedEffect(lockoutSeconds) {
                 if (lockoutSeconds > 0) {
@@ -460,7 +458,7 @@ fun PinPasswordOverlayScreen(
 
                         PasswordIndicators(
                             passwordLength = passwordState.value.length,
-                            targetLength = savedPinLength,
+                            targetLength = savedPinLength ?: minLength,
                             isError = showError
                         )
 
@@ -541,7 +539,7 @@ fun PinPasswordOverlayScreen(
 
                     PasswordIndicators(
                         passwordLength = passwordState.value.length,
-                        targetLength = savedPinLength,
+                        targetLength = savedPinLength ?: minLength,
                         isError = showError
                     )
 

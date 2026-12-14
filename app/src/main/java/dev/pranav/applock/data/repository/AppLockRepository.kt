@@ -48,6 +48,7 @@ class AppLockRepository(private val context: Context) {
         lockedAppsRepository.isAppAntiUninstall(packageName)
 
     fun getPassword(): String? = preferencesRepository.getPassword()
+    fun getSavedPinLength(): Int? = preferencesRepository.getSavedPinLength()
     fun setPassword(password: String) = preferencesRepository.setPassword(password)
     fun validatePassword(inputPassword: String): Boolean =
         preferencesRepository.validatePassword(inputPassword)

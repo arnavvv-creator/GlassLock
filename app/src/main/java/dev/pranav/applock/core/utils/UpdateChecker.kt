@@ -34,6 +34,10 @@ object UpdateChecker {
 
     val localChangelog = listOf(
         ReleaseLogEntry(
+            version = "v1.0.5",
+            notes = "• Fixed passcode dot count reading hashed password length (now stores & displays your exact PIN length: 4 dots for 4-digit PIN, 7 dots for 7-digit PIN)"
+        ),
+        ReleaseLogEntry(
             version = "v1.0.4",
             notes = "• Fixed passcode dots & input limit to match your exact PIN length (4-digit PIN caps at 4 digits and immediately checks & shows wrong-PIN error)\n• Added true frosted glass transparency & ambient depth across all 3 UI themes (Smoked, iOS Dark, iOS Light)\n• Disabled HTTP caching for faster New Build Live update checks"
         ),

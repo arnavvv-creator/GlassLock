@@ -14,8 +14,8 @@ android {
         applicationId = "dev.arnav.applock"
         minSdk = 26
         targetSdk = 35
-        versionCode = 257
-        versionName = "1.0.4"
+        versionCode = 258
+        versionName = "1.0.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

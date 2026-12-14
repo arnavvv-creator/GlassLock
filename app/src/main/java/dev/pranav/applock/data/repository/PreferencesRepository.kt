@@ -18,13 +18,28 @@ class PreferencesRepository(context: Context) {
         context.getSharedPreferences(PREFS_NAME_SETTINGS, Context.MODE_PRIVATE)
 
     fun setPassword(password: String) {
+        val sanitized = SecurityUtils.sanitizePassword(password)
         val salt = SecurityUtils.generateSalt()
-        val saltedHash = SecurityUtils.hashPassword(password, salt)
-        appLockPrefs.edit(commit = true) { putString(KEY_PASSWORD, saltedHash) }
+        val saltedHash = SecurityUtils.hashPassword(sanitized, salt)
+        appLockPrefs.edit(commit = true) {
+            putString(KEY_PASSWORD, saltedHash)
+            putInt(KEY_PIN_LENGTH, sanitized.length)
+        }
     }
 
     fun getPassword(): String? {
         return appLockPrefs.getString(KEY_PASSWORD, null)
+    }
+
+    fun getSavedPinLength(): Int? {
+        val stored = getPassword()
+        if (stored.isNullOrBlank()) return null
+        if (!SecurityUtils.isSaltedHash(stored)) return stored.length.coerceAtLeast(4)
+        return if (appLockPrefs.contains(KEY_PIN_LENGTH)) {
+            appLockPrefs.getInt(KEY_PIN_LENGTH, 4).coerceAtLeast(4)
+        } else {
+            null
+        }
     }
 
     fun validatePassword(input: String): Boolean {
@@ -34,7 +49,11 @@ class PreferencesRepository(context: Context) {
         val sanitizedInput = SecurityUtils.sanitizePassword(input)
 
         if (SecurityUtils.isSaltedHash(stored)) {
-            return SecurityUtils.verifyPassword(sanitizedInput, stored)
+            val isValid = SecurityUtils.verifyPassword(sanitizedInput, stored)
+            if (isValid && appLockPrefs.getInt(KEY_PIN_LENGTH, -1) != sanitizedInput.length) {
+                appLockPrefs.edit { putInt(KEY_PIN_LENGTH, sanitizedInput.length) }
+            }
+            return isValid
         }
 
         if (stored == input || stored == sanitizedInput) {
@@ -199,6 +218,7 @@ class PreferencesRepository(context: Context) {
         private const val PREFS_NAME_SETTINGS = "app_lock_settings"
 
         private const val KEY_PASSWORD = "password"
+        private const val KEY_PIN_LENGTH = "pin_length"
         private const val KEY_PATTERN = "pattern"
         private const val KEY_BIOMETRIC_AUTH_ENABLED = "use_biometric_auth"
         private const val KEY_DISABLE_HAPTICS = "disable_haptics"
