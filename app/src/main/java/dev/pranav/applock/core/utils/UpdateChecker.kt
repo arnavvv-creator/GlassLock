@@ -34,7 +34,7 @@ object UpdateChecker {
 
     val localChangelog = listOf(
         ReleaseLogEntry(
-            version = "v2.5.5",
+            version = "v1.0.3",
             notes = "• iOS Liquid Glass UI (Dark Mode & Light Mode) with circular frosted keypad, ABC sub-labels, mesh backdrop & Apple green toggles\n• 5 Accent Colors + Pure AMOLED Black toggle\n• 30s wrong-PIN cooldown (anti-brute force)\n• Category filter chips (Finance, Social, Shopping)\n• Quick Re-Lock All button & Update Log in Settings\n• Battery optimizations across Accessibility, Usage Stats & Shizuku"
         ),
         ReleaseLogEntry(
