@@ -4,8 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
+import dev.pranav.applock.MainActivity
 import dev.pranav.applock.core.utils.LogUtils
 import dev.pranav.applock.core.utils.appLockRepository
 import dev.pranav.applock.data.repository.BackendImplementation
@@ -21,14 +23,23 @@ class BootReceiver : BroadcastReceiver() {
         
         when (intent.action) {
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                Log.d(TAG, "App package replaced, clearing old logs and showing donate link")
-//                repository.setShowDonateLink(true)
+                Log.d(TAG, "App package replaced, clearing old logs and restarting services")
                 // Clear all old logs on app update
                 LogUtils.clearAllLogs()
                 try {
                     AppLockServiceStarter.startAppropriateServices(context, repository)
                 } catch (e: Exception) {
                     Log.e(TAG, "Error starting services on package replace", e)
+                }
+                if (Settings.canDrawOverlays(context)) {
+                    try {
+                        val launchIntent = Intent(context, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        }
+                        context.startActivity(launchIntent)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error relaunching MainActivity after update", e)
+                    }
                 }
             }
 
