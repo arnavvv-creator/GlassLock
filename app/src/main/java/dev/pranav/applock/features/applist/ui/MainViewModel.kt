@@ -75,7 +75,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _isLoading.value = true
             try {
                 val apps = withContext(Dispatchers.IO) {
-                    appSearchManager.loadApps(true)
+                    appSearchManager.loadApps(appLockRepository.shouldShowSystemApps())
                 }
                 _allApps.value = apps
             } catch (e: Exception) {
