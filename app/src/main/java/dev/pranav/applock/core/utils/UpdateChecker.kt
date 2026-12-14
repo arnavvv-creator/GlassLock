@@ -35,7 +35,7 @@ object UpdateChecker {
     val localChangelog = listOf(
         ReleaseLogEntry(
             version = "v1.0.4",
-            notes = "• Fixed passcode dots to match your actual PIN length (4 dots for a 4-digit PIN, 7 dots for a 7-digit PIN, etc.)\n• Disabled HTTP caching for faster New Build Live update checks"
+            notes = "• Fixed passcode dots to match your actual PIN length (4 dots for a 4-digit PIN, 7 dots for a 7-digit PIN, etc.)\n• Added true frosted glass transparency & ambient depth across all 3 UI themes (Smoked, iOS Dark, iOS Light)\n• Disabled HTTP caching for faster New Build Live update checks"
         ),
         ReleaseLogEntry(
             version = "v1.0.3",

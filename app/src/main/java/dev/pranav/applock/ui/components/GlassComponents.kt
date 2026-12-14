@@ -54,9 +54,18 @@ fun GlassScreenBackdrop(
                 )
             )
             .drawBehind {
-                if (!isAmoled && ThemeState.currentStyle != GlassStyle.SMOKED_GLASS) {
-                    val topOrbColor = if (isLight) Color(0x4560A5FA) else Color(0x47334155)
-                    val bottomOrbColor = if (isLight) Color(0x38818CF8) else Color(0x384F46E5)
+                if (!isAmoled) {
+                    val isSmoked = ThemeState.currentStyle == GlassStyle.SMOKED_GLASS
+                    val topOrbColor = when {
+                        isLight -> Color(0x5260A5FA)
+                        isSmoked -> Color(0x36475569)
+                        else -> Color(0x47334155)
+                    }
+                    val bottomOrbColor = when {
+                        isLight -> Color(0x45818CF8)
+                        isSmoked -> Color(0x29334155)
+                        else -> Color(0x384F46E5)
+                    }
 
                     drawCircle(
                         brush = Brush.radialGradient(
@@ -136,7 +145,7 @@ fun AcrylicPill(
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .background(if (isLight) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.10f))
+            .background(if (isLight) Color.White.copy(alpha = 0.44f) else Color.White.copy(alpha = 0.10f))
             .border(BorderStroke(1.dp, borderBrush), CircleShape)
             .then(clickModifier),
         contentAlignment = Alignment.Center,
@@ -177,10 +186,10 @@ fun AcrylicKeyButton(
     )
 
     val baseBg = when {
-        isLight && isPressed -> Color.White.copy(alpha = 0.96f)
-        isLight -> Color.White.copy(alpha = 0.72f)
-        isSmoked && isPressed -> Color.White.copy(alpha = 0.16f)
-        isSmoked -> Color(0xFF171920)
+        isLight && isPressed -> Color.White.copy(alpha = 0.76f)
+        isLight -> Color.White.copy(alpha = 0.38f)
+        isSmoked && isPressed -> Color.White.copy(alpha = 0.22f)
+        isSmoked -> Color(0x7A171920)
         isPressed -> Color.White.copy(alpha = 0.28f)
         else -> Color.White.copy(alpha = 0.08f)
     }

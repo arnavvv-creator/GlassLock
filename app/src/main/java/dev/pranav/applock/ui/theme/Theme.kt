@@ -96,14 +96,14 @@ object GlassColors {
 
     val SurfaceCard: Color
         get() = when {
-            isLight -> Color(0xB8FFFFFF)
-            ThemeState.isAmoled -> Color(0xFF0C0D10)
-            ThemeState.currentStyle == GlassStyle.SMOKED_GLASS -> Color(0xFF14161B)
+            isLight -> Color(0x52FFFFFF)
+            ThemeState.isAmoled -> Color(0x14FFFFFF)
+            ThemeState.currentStyle == GlassStyle.SMOKED_GLASS -> Color(0x8C14161B)
             else -> Color(0x14FFFFFF)
         }
 
     val SurfaceElevated: Color
-        get() = if (isLight) Color(0xE6FFFFFF) else Color(0x1FFFFFFF)
+        get() = if (isLight) Color(0x70FFFFFF) else Color(0x22FFFFFF)
 
     val PrimaryText: Color
         get() = if (isLight) Color(0xFF0F172A) else Color(0xFFFFFFFF)
