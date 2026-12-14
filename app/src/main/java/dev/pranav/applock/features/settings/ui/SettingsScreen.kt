@@ -788,6 +788,27 @@ fun SettingsScreen(
                     shizukuPermissionLauncher = shizukuPermissionLauncher
                 )
             }
+
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp, bottom = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "GlassLock v${dev.pranav.applock.BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GlassColors.MutedTextColor.copy(alpha = 0.75f)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Made by Arnav",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GlassColors.MutedTextColor.copy(alpha = 0.55f)
+                    )
+                }
+            }
         }
     }
 }
