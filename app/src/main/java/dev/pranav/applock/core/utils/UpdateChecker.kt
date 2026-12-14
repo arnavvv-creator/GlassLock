@@ -34,6 +34,10 @@ object UpdateChecker {
 
     val localChangelog = listOf(
         ReleaseLogEntry(
+            version = "v1.0.6",
+            notes = "• Added subtle Made by Arnav footer in Settings"
+        ),
+        ReleaseLogEntry(
             version = "v1.0.5",
             notes = "• Fixed passcode dot count reading hashed password length (now stores & displays your exact PIN length: 4 dots for 4-digit PIN, 7 dots for 7-digit PIN)"
         ),
