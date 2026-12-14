@@ -34,7 +34,7 @@ object UpdateChecker {
 
     val localChangelog = listOf(
         ReleaseLogEntry(
-            version = "v1.0.3",
+            version = "v2.5.5",
             notes = "• iOS Liquid Glass UI (Dark Mode & Light Mode) with circular frosted keypad, ABC sub-labels, mesh backdrop & Apple green toggles\n• 5 Accent Colors + Pure AMOLED Black toggle\n• 30s wrong-PIN cooldown (anti-brute force)\n• Category filter chips (Finance, Social, Shopping)\n• Quick Re-Lock All button & Update Log in Settings\n• Battery optimizations across Accessibility, Usage Stats & Shizuku"
         ),
         ReleaseLogEntry(
@@ -59,9 +59,11 @@ object UpdateChecker {
         try {
             val conn = (URL(GITHUB_RELEASES_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                useCaches = false
                 connectTimeout = 8000
                 readTimeout = 8000
                 setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("User-Agent", "GlassLock-Android")
             }
 
@@ -106,9 +108,11 @@ object UpdateChecker {
         try {
             val conn = (URL(GITHUB_RELEASES_LIST_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                useCaches = false
                 connectTimeout = 8000
                 readTimeout = 8000
                 setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("User-Agent", "GlassLock-Android")
             }
 
