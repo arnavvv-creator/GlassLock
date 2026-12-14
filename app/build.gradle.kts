@@ -13,9 +13,9 @@ android {
     defaultConfig {
         applicationId = "dev.arnav.applock"
         minSdk = 26
-        targetSdk = 37
-        versionCode = 252
-        versionName = "2.5.2"
+        targetSdk = 35
+        versionCode = 253
+        versionName = "2.5.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -28,6 +28,9 @@ android {
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
                 keyAlias = System.getenv("SIGNING_KEY_ALIAS")
                 keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
